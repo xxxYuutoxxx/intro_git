@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>混載パレタイズ 積付計算システム</title>
+  <style>
+    /* ─── リセット & ベース ─────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary:   #2563eb;
+      --primary-h: #1d4ed8;
+      --danger:    #dc2626;
+      --success:   #16a34a;
+      --bg:        #f1f5f9;
+      --surface:   #ffffff;
+      --border:    #e2e8f0;
+      --text:      #1e293b;
+      --muted:     #64748b;
+      --radius:    8px;
+      --shadow:    0 1px 3px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.06);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ─── ヘッダー ───────────────────────────────────────── */
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 4px rgba(0,0,0,.2);
+    }
+    header h1 { font-size: 18px; font-weight: 700; }
+    header span { font-size: 12px; opacity: .75; }
+    .header-icon { font-size: 22px; }
+
+    /* ─── メインレイアウト ────────────────────────────────── */
+    main { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+    /* ─── カード ─────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
+    .card-body { padding: 16px; }
+
+    /* ─── フォーム ────────────────────────────────────────── */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 12px; font-weight: 500; color: var(--muted); }
+    input[type="text"], input[type="number"] {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 14px;
+      width: 100%;
+      transition: border-color .15s;
+      color: var(--text);
+    }
+    input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.1); }
+    .unit { font-size: 11px; color: var(--muted); }
+
+    /* ─── テーブル ────────────────────────────────────────── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      background: #f8fafc;
+      border-bottom: 2px solid var(--border);
+      padding: 8px 6px;
+      text-align: center;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    td { padding: 6px 4px; border-bottom: 1px solid var(--border); text-align: center; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+    td input[type="number"] { width: 70px; text-align: right; padding: 5px 6px; }
+    td input[type="text"]   { width: 90px; padding: 5px 6px; }
+
+    /* ─── ボタン ─────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary  { background: var(--primary);  color: #fff; }
+    .btn-primary:hover  { background: var(--primary-h); }
+    .btn-success  { background: var(--success);  color: #fff; }
+    .btn-success:hover  { background: #15803d; }
+    .btn-danger   { background: transparent; border: 1px solid #fca5a5; color: var(--danger); padding: 4px 8px; font-size: 12px; }
+    .btn-danger:hover   { background: #fef2f2; }
+    .btn-outline  { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover  { background: #f8fafc; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    /* ─── アクションバー ─────────────────────────────────── */
+    .action-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; flex-wrap: wrap; gap: 8px; }
+
+    /* ─── サマリーカード ─────────────────────────────────── */
+    .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stat-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .stat-card .val { font-size: 28px; font-weight: 700; color: var(--primary); line-height: 1; }
+    .stat-card .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ─── プログレスバー ─────────────────────────────────── */
+    .progress-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+    .progress-label { font-size: 11px; color: var(--muted); width: 70px; flex-shrink: 0; }
+    .progress-bar-wrap { flex: 1; background: #e2e8f0; border-radius: 99px; height: 8px; overflow: hidden; }
+    .progress-bar { height: 100%; border-radius: 99px; transition: width .4s; }
+    .bar-weight { background: #f59e0b; }
+    .bar-height { background: #3b82f6; }
+    .progress-val { font-size: 11px; color: var(--muted); width: 75px; flex-shrink: 0; text-align: right; }
+
+    /* ─── パレット結果カード ─────────────────────────────── */
+    .pallet-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    .pallet-card-header {
+      background: #eff6ff;
+      border-bottom: 1px solid #bfdbfe;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pallet-title { font-weight: 700; color: var(--primary); font-size: 14px; }
+    .pallet-body { padding: 14px; display: grid; grid-template-columns: 1fr auto; gap: 14px; }
+    @media (max-width: 600px) { .pallet-body { grid-template-columns: 1fr; } }
+
+    /* ─── 品目バッジ ─────────────────────────────────────── */
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .badge-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.5); }
+
+    /* ─── SVG ビジュアライゼーション ──────────────────────── */
+    .vis-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .layer-tabs { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+    .layer-tab {
+      padding: 3px 10px;
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      font-size: 11px;
+      cursor: pointer;
+      background: #f8fafc;
+      color: var(--muted);
+      transition: all .15s;
+    }
+    .layer-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .layer-tab:hover:not(.active) { background: #e2e8f0; }
+    .svg-container { border: 1px solid var(--border); border-radius: 6px; background: #fafaf8; padding: 8px; }
+    .vis-legend { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .legend-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+    .legend-swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+
+    /* ─── 空状態・ローディング ──────────────────────────── */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 20px;
+      color: var(--muted);
+      text-align: center;
+      gap: 12px;
+    }
+    .empty-icon { font-size: 48px; opacity: .4; }
+    .empty-state p { font-size: 13px; }
+
+    /* ─── アラート ────────────────────────────────────────── */
+    .alert {
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .alert-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+    .alert-info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+
+    /* ─── セクション区切り ───────────────────────────────── */
+    .section-gap { margin-top: 12px; }
+    .divider { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+    .right-panel { display: flex; flex-direction: column; gap: 0; }
+
+    /* ─── スクロール ─────────────────────────────────────── */
+    .results-scroll { max-height: calc(100vh - 100px); overflow-y: auto; padding-right: 4px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="header-icon">📦</span>
+  <div>
+    <h1>混載パレタイズ 積付計算システム</h1>
+    <span>Mixed Carton Palletizing Calculator</span>
+  </div>
+</header>
+
+<main>
+  <!-- ─── 左パネル: 入力 ─────────────────────────────────── -->
+  <div style="display:flex; flex-direction:column; gap:14px;">
+
+    <!-- パレット仕様 -->
+    <div class="card">
+      <div class="card-header">🏗️ パレット仕様</div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>幅 <span class="unit">(mm)</span></label>
+            <input type="number" id="pw" value="1100" min="1">
+          </div>
+          <div class="form-group">
+            <label>奥行き <span class="unit">(mm)</span></label>
+            <input type="number" id="pd" value="1100" min="1">
+          </div>
+          <div class="form-group">
+            <label>最大高さ <span class="unit">(mm)</span></label>
+            <input type="number" id="mh" value="1800" min="1">
+          </div>
+          <div class="form-group">
+            <label>最大重量 <span class="unit">(kg)</span></label>
+            <input type="number" id="mw" value="1000" min="1">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ケース仕様 -->
+    <div class="card">
+      <div class="card-header">📦 ケース仕様</div>
+      <div class="card-body" style="padding:0;">
+        <div class="table-wrap">
+          <table id="carton-table">
+            <thead>
+              <tr>
+                <th>品名</th>
+                <th>幅<br><span style="font-weight:400;font-size:10px">mm</span></th>
+                <th>奥行<br><span style="font-weight:400;font-size:10px">mm</span></th>
+                <th>高さ<br><span style="font-weight:400;font-size:10px">mm</span></th>
+                <th>重量<br><span style="font-weight:400;font-size:10px">kg</span></th>
+                <th>数量<br><span style="font-weight:400;font-size:10px">個</span></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="carton-tbody">
+              <!-- JS で生成 -->
+            </tbody>
+          </table>
+        </div>
+        <div class="action-bar" style="padding:10px 14px;">
+          <button class="btn btn-outline btn-sm" onclick="addRow()">＋ ケース追加</button>
+          <button class="btn btn-success" onclick="runCalc()">▶ 積付計算を実行</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 操作ガイド -->
+    <div class="alert alert-info">
+      <span>ℹ️</span>
+      <div>
+        <strong>操作手順</strong><br>
+        ①ケース仕様を入力 → ②「積付計算を実行」をクリック → ③右パネルで結果を確認
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ─── 右パネル: 結果 ─────────────────────────────────── -->
+  <div class="right-panel">
+    <div class="card" style="flex:1;">
+      <div class="card-header">📊 積付計算結果</div>
+      <div class="card-body results-scroll" id="results-area">
+        <div class="empty-state">
+          <div class="empty-icon">🏭</div>
+          <strong>結果がここに表示されます</strong>
+          <p>左パネルでケース仕様を入力し、<br>「積付計算を実行」ボタンを押してください。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// カラーパレット (Tableau 10 風)
+// ═══════════════════════════════════════════════════════════════
+const COLORS = [
+  '#4e79a7','#f28e2b','#e15759','#76b7b2',
+  '#59a14f','#edc948','#b07aa1','#ff9da7',
+  '#9c755f','#bab0ac',
+];
+
+// ═══════════════════════════════════════════════════════════════
+// テーブル管理
+// ═══════════════════════════════════════════════════════════════
+const DEFAULT_ROWS = [
+  { name:'商品A', w:400, d:300, h:200, wt:10, qty:12 },
+  { name:'商品B', w:500, d:400, h:300, wt:15, qty: 8 },
+  { name:'商品C', w:300, d:250, h:150, wt: 5, qty:20 },
+  { name:'商品D', w:600, d:400, h:250, wt:20, qty: 6 },
+];
+
+function buildRow(r) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text"   class="cn" value="${r.name}"></td>
+    <td><input type="number" class="cw" value="${r.w}"  min="1"></td>
+    <td><input type="number" class="cd" value="${r.d}"  min="1"></td>
+    <td><input type="number" class="ch" value="${r.h}"  min="1"></td>
+    <td><input type="number" class="cwt" value="${r.wt}" min="0.1" step="0.1"></td>
+    <td><input type="number" class="cq" value="${r.qty}" min="1"></td>
+    <td><button class="btn btn-danger btn-sm" onclick="removeRow(this)">✕</button></td>
+  `;
+  return tr;
+}
+
+function addRow() {
+  const tbody = document.getElementById('carton-tbody');
+  tbody.appendChild(buildRow({ name:'商品'+(tbody.rows.length+1), w:400, d:300, h:200, wt:10, qty:5 }));
+}
+
+function removeRow(btn) {
+  const tbody = document.getElementById('carton-tbody');
+  if (tbody.rows.length <= 1) { alert('最低1品目は必要です'); return; }
+  btn.closest('tr').remove();
+}
+
+function getCartons() {
+  const rows = document.querySelectorAll('#carton-tbody tr');
+  return Array.from(rows).map(tr => ({
+    name:   tr.querySelector('.cn').value  || '?',
+    width:  +tr.querySelector('.cw').value  || 1,
+    depth:  +tr.querySelector('.cd').value  || 1,
+    height: +tr.querySelector('.ch').value  || 1,
+    weight: +tr.querySelector('.cwt').value || 1,
+    quantity: Math.round(+tr.querySelector('.cq').value) || 1,
+  }));
+}
+
+// 初期行挿入
+const tbody = document.getElementById('carton-tbody');
+DEFAULT_ROWS.forEach(r => tbody.appendChild(buildRow(r)));
+
+// ═══════════════════════════════════════════════════════════════
+// 積付計算エンジン (Python実装のJS移植)
+// ═══════════════════════════════════════════════════════════════
+class ShelfPacker {
+  constructor(pw, pd) {
+    this.pw = pw; this.pd = pd;
+    this.shelves = [];
+  }
+  get usedDepth() { return this.shelves.reduce((s, sh) => s + sh.depth, 0); }
+  place(w, d) {
+    for (const sh of this.shelves) {
+      if (sh.usedX + w <= this.pw && d <= sh.depth) {
+        const x = sh.usedX, y = sh.y;
+        sh.usedX += w;
+        return [x, y];
+      }
+    }
+    const newY = this.usedDepth;
+    if (newY + d <= this.pd) {
+      this.shelves.push({ y: newY, depth: d, usedX: w });
+      return [0, newY];
+    }
+    return null;
+  }
+}
+
+function newPallet(id, pw, pd, mh, mw) {
+  return { id, palletWidth: pw, palletDepth: pd, maxHeight: mh, maxWeight: mw,
+           placements: [], skipped: [] };
+}
+
+function totalWeight(p) { return p.placements.reduce((s, pl) => s + pl.carton.weight, 0); }
+function currentHeight(p) {
+  if (!p.placements.length) return 0;
+  return Math.max(...p.placements.map(pl => pl.z + pl.carton.height));
+}
+
+function fitsOnEmpty(box, pw, pd, mh, mw) {
+  const ok2d = (box.width <= pw && box.depth <= pd) || (box.depth <= pw && box.width <= pd);
+  return ok2d && box.height <= mh && box.weight <= mw;
+}
+
+function nextPallet(pallets, pw, pd, mh, mw) {
+  const p = newPallet(pallets.length + 1, pw, pd, mh, mw);
+  pallets.push(p);
+  return [p, 0, 0, new ShelfPacker(pw, pd)];
+}
+
+function nextLayerOrPallet(pallet, pallets, layerZ, layerMaxH, boxH, pw, pd, mh, mw) {
+  const newZ = layerZ + layerMaxH;
+  if (newZ + boxH <= mh)
+    return [pallet, newZ, 0, new ShelfPacker(pw, pd)];
+  return nextPallet(pallets, pw, pd, mh, mw);
+}
+
+function calculate(palletSpec, cartonSpecs) {
+  const { width: PW, depth: PD, maxHeight: MH, maxWeight: MW } = palletSpec;
+
+  // 全箱展開・重量降順
+  const boxes = [];
+  for (const spec of cartonSpecs)
+    for (let i = 0; i < spec.quantity; i++)
+      boxes.push({ ...spec });
+  boxes.sort((a, b) => b.weight - a.weight);
+
+  const pallets = [];
+  let [pallet, layerZ, layerMaxH, shelf] = nextPallet(pallets, PW, PD, MH, MW);
+
+  for (const box of boxes) {
+    if (!fitsOnEmpty(box, PW, PD, MH, MW)) { pallet.skipped.push(box); continue; }
+
+    let placed = false;
+    let maxAtt = pallets.length + 2, att = 0;
+
+    while (!placed && att < maxAtt) {
+      att++;
+      if (totalWeight(pallet) + box.weight > MW) {
+        [pallet, layerZ, layerMaxH, shelf] = nextPallet(pallets, PW, PD, MH, MW);
+        maxAtt++; continue;
+      }
+      if (box.height > layerMaxH && layerZ + box.height > MH) {
+        [pallet, layerZ, layerMaxH, shelf] =
+          nextLayerOrPallet(pallet, pallets, layerZ, layerMaxH, box.height, PW, PD, MH, MW);
+        maxAtt++; continue;
+      }
+
+      let pos = shelf.place(box.width, box.depth);
+      let rotated = false;
+      if (!pos) { pos = shelf.place(box.depth, box.width); rotated = true; }
+
+      if (pos) {
+        if (box.height > layerMaxH) layerMaxH = box.height;
+        pallet.placements.push({
+          carton: box,
+          x: pos[0], y: pos[1], z: layerZ, rotated,
+          actualWidth:  rotated ? box.depth  : box.width,
+          actualDepth:  rotated ? box.width  : box.depth,
+        });
+        placed = true;
+      } else {
+        [pallet, layerZ, layerMaxH, shelf] =
+          nextLayerOrPallet(pallet, pallets, layerZ, layerMaxH, box.height, PW, PD, MH, MW);
+        maxAtt++;
+      }
+    }
+    if (!placed) pallet.skipped.push(box);
+  }
+  return pallets;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// カラーマップ生成
+// ═══════════════════════════════════════════════════════════════
+function makeColorMap(pallets) {
+  const names = new Set();
+  pallets.forEach(p => p.placements.forEach(pl => names.add(pl.carton.name)));
+  const map = {};
+  let i = 0;
+  for (const n of names) map[n] = COLORS[i++ % COLORS.length];
+  return map;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SVG ビジュアライゼーション
+// ═══════════════════════════════════════════════════════════════
+function groupByLayer(placements) {
+  const map = {};
+  placements.forEach(pl => {
+    if (!map[pl.z]) map[pl.z] = [];
+    map[pl.z].push(pl);
+  });
+  return Object.entries(map)
+    .sort(([a],[b]) => +a - +b)
+    .map(([z, pls]) => ({ z: +z, placements: pls }));
+}
+
+function renderSVG(pallet, colorMap, layerIdx) {
+  const SVG_SIZE = 200;
+  const scale = SVG_SIZE / Math.max(pallet.palletWidth, pallet.palletDepth);
+  const svgW  = Math.round(pallet.palletWidth  * scale);
+  const svgH  = Math.round(pallet.palletDepth  * scale);
+
+  const layers = groupByLayer(pallet.placements);
+  const layer  = layers[layerIdx] || layers[0];
+  if (!layer) return `<svg width="${svgW}" height="${svgH}"></svg>`;
+
+  let rects = '';
+  for (const pl of layer.placements) {
+    const x = +(pl.x * scale).toFixed(1);
+    const y = +(pl.y * scale).toFixed(1);
+    const w = Math.max(2, +(pl.actualWidth  * scale).toFixed(1));
+    const d = Math.max(2, +(pl.actualDepth  * scale).toFixed(1));
+    const c = colorMap[pl.carton.name] || '#aaa';
+    const fs = Math.min(11, w * 0.28, d * 0.5).toFixed(1);
+    rects += `
+      <rect x="${x}" y="${y}" width="${w}" height="${d}"
+            fill="${c}" fill-opacity="0.75" stroke="${c}" stroke-width="1" rx="2"/>
+      <text x="${+(x + w/2).toFixed(1)}" y="${+(y + d/2).toFixed(1)}"
+            text-anchor="middle" dominant-baseline="middle"
+            font-size="${fs}" fill="#fff" font-weight="600"
+            font-family="sans-serif">${pl.carton.name}</text>`;
+  }
+
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+      <rect x="0" y="0" width="${svgW}" height="${svgH}" fill="#f5f5f0" stroke="#999" stroke-width="1.5" rx="2"/>
+      ${rects}
+    </svg>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 結果レンダリング
+// ═══════════════════════════════════════════════════════════════
+function runCalc() {
+  const pw = +document.getElementById('pw').value || 1100;
+  const pd = +document.getElementById('pd').value || 1100;
+  const mh = +document.getElementById('mh').value || 1800;
+  const mw = +document.getElementById('mw').value || 1000;
+  const cartons = getCartons();
+
+  if (!cartons.length) { alert('ケース仕様を入力してください'); return; }
+
+  const pallets   = calculate({ width:pw, depth:pd, maxHeight:mh, maxWeight:mw }, cartons);
+  const colorMap  = makeColorMap(pallets);
+  const totalBoxes = pallets.reduce((s, p) => s + p.placements.length, 0);
+  const totalSkip  = pallets.reduce((s, p) => s + p.skipped.length, 0);
+
+  let html = '';
+
+  // ── サマリー ──────────────────────────────────────────────
+  html += `
+    <div class="summary-grid">
+      <div class="stat-card">
+        <div class="val">${pallets.length}</div>
+        <div class="lbl">使用パレット数</div>
+      </div>
+      <div class="stat-card">
+        <div class="val">${totalBoxes}</div>
+        <div class="lbl">配置ケース数</div>
+      </div>
+      <div class="stat-card">
+        <div class="val" style="color:${totalSkip?'var(--danger)':'var(--success)'}">
+          ${totalSkip}
+        </div>
+        <div class="lbl">配置不可ケース</div>
+      </div>
+    </div>`;
+
+  if (totalSkip > 0) {
+    html += `<div class="alert alert-warn">⚠️ ${totalSkip}個のケースが配置できませんでした（サイズ・重量がパレット制限を超過）</div>`;
+  }
+
+  // ── パレット別カード ──────────────────────────────────────
+  for (const p of pallets) {
+    const tw  = totalWeight(p);
+    const th  = currentHeight(p);
+    const wPct = Math.min(100, tw / p.maxWeight * 100).toFixed(0);
+    const hPct = Math.min(100, th / p.maxHeight * 100).toFixed(0);
+
+    // 品目別集計
+    const summary = {};
+    p.placements.forEach(pl => {
+      summary[pl.carton.name] = (summary[pl.carton.name] || 0) + 1;
+    });
+
+    // バッジ
+    const badges = Object.entries(summary).map(([name, cnt]) => {
+      const col = colorMap[name] || '#aaa';
+      return `<span class="badge" style="background:${col}">${name} <strong>${cnt}</strong>個</span>`;
+    }).join('');
+
+    // レイヤー情報
+    const layers = groupByLayer(p.placements);
+    const pid = `pallet-${p.id}`;
+
+    // レイヤータブ
+    const layerTabs = layers.map((l, i) =>
+      `<span class="layer-tab${i===0?' active':''}" onclick="selectLayer('${pid}',${i})">${Math.round(l.z)}mm</span>`
+    ).join('');
+
+    // 凡例
+    const legendItems = Object.entries(summary).map(([name]) => {
+      const col = colorMap[name] || '#aaa';
+      return `<span class="legend-item"><span class="legend-swatch" style="background:${col}"></span>${name}</span>`;
+    }).join('');
+
+    html += `
+      <div class="pallet-card">
+        <div class="pallet-card-header">
+          <span class="pallet-title">📦 パレット #${p.id}</span>
+          <span style="font-size:12px;color:var(--muted)">${p.carton_count||p.placements.length} ケース</span>
+        </div>
+        <div class="pallet-body">
+          <div>
+            <div class="progress-row">
+              <span class="progress-label">総重量</span>
+              <div class="progress-bar-wrap"><div class="progress-bar bar-weight" style="width:${wPct}%"></div></div>
+              <span class="progress-val">${tw.toFixed(1)} / ${p.maxWeight} kg</span>
+            </div>
+            <div class="progress-row">
+              <span class="progress-label">積付高さ</span>
+              <div class="progress-bar-wrap"><div class="progress-bar bar-height" style="width:${hPct}%"></div></div>
+              <span class="progress-val">${Math.round(th)} / ${p.maxHeight} mm</span>
+            </div>
+            <div class="badges">${badges}</div>
+            ${p.skipped.length ? `<div style="margin-top:8px;font-size:11px;color:var(--danger)">⚠️ 配置不可: ${p.skipped.map(s=>s.name).join(', ')}</div>` : ''}
+          </div>
+          <div class="vis-wrap" id="${pid}">
+            <div style="font-size:11px;color:var(--muted);font-weight:600;">上面図（レイヤー別）</div>
+            <div class="layer-tabs">${layerTabs}</div>
+            <div class="svg-container" id="${pid}-svg">
+              ${renderSVG(p, colorMap, 0)}
+            </div>
+            <div class="vis-legend">${legendItems}</div>
+          </div>
+        </div>
+      </div>`;
+
+    // パレットデータをDOMに紐付け
+    window[`__pdata_${pid}`] = { p, colorMap, layers };
+  }
+
+  document.getElementById('results-area').innerHTML = html;
+}
+
+function selectLayer(pid, idx) {
+  const data = window[`__pdata_${pid}`];
+  if (!data) return;
+  // SVG 更新
+  document.getElementById(`${pid}-svg`).innerHTML = renderSVG(data.p, data.colorMap, idx);
+  // タブ更新
+  document.querySelectorAll(`#${pid} .layer-tab`).forEach((t, i) => {
+    t.classList.toggle('active', i === idx);
+  });
+}
+</script>
+</body>
+</html>
